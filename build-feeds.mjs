@@ -3,6 +3,7 @@
 // Output: feeds.json (raffles snapshot + radar card snapshot) in this directory.
 import { writeFileSync, readFileSync } from "node:fs";
 import { execFile } from "node:child_process";
+import { loadDeskVerdicts, scoreHype } from "./hype.mjs";
 
 const UA = { "User-Agent": "Mozilla/5.0 (compatible; WLScout/1.0)" };
 const out = { fetched_at: new Date().toISOString(), raffles: null, radar_cards: null };
@@ -48,7 +49,11 @@ try {
 } catch (e) { console.error("mintgo step failed:", e.message); }
 try {
   const mj = JSON.parse(readFileSync(new URL("./mintgo-out.json", import.meta.url), "utf8"));
-  const pick = (d) => ({ name: d.name, contract: d.contract, chain: d.chain, mintPriceEth: d.mintPriceEth, floorEth: d.floorEth, ratio: d.ratio, sales1h: d.sales1h, volume1hEth: d.volume1hEth, score: d.score, verdict: d.verdict, status: d.status, startAt: d.startAt, endAt: d.endAt, opensea: d.opensea, twitter: d.twitter });
+  // Hype scoring (Hoodwarts-style): desk verdicts are read BEFORE scoring;
+  // FAIL / NEVER / DEAD caps a drop at 10 with the verdict named in reasons.
+  const deskVerdicts = loadDeskVerdicts(new URL("../goals/robinhood-chain-free-mint-watch/hidden_files/desk-verdicts.json", import.meta.url).pathname);
+  const hypeNow = Date.now();
+  const pick = (d) => ({ name: d.name, contract: d.contract, chain: d.chain, mintPriceEth: d.mintPriceEth, floorEth: d.floorEth, ratio: d.ratio, sales1h: d.sales1h, volume1hEth: d.volume1hEth, score: d.score, verdict: d.verdict, status: d.status, startAt: d.startAt, endAt: d.endAt, opensea: d.opensea, twitter: d.twitter, hype: scoreHype(d, d.contract ? deskVerdicts.get(String(d.contract).toLowerCase()) : undefined, hypeNow) });
   const drops = [...(mj.drops || [])].sort((a, b) => (b.score ?? -1) - (a.score ?? -1)).slice(0, 25).map(pick);
   const excluded = (mj.excluded || []).slice(0, 25).map((d) => ({ name: d.name, chain: d.chain, contract: d.contract, reason: [d.excludeReason, d.excludeDetail].filter(Boolean).join(" — ") || "excluded" }));
   out.mintgo = { generated_at: mj.generatedAt || null, counts: mj.counts || null, drops, excluded };

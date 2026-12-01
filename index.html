@@ -48,6 +48,12 @@ h2.sec{font-size:15px;color:var(--neon);letter-spacing:.2em;margin:22px 0 10px;b
 .chip.CHECKER{color:var(--amber);border-color:var(--amber)}
 .chip.UNKNOWN{color:var(--gray);border-color:var(--gray)}
 .chip.NOT_ELIGIBLE,.chip.INELIGIBLE_BY_GATE{color:var(--red);border-color:var(--red)}
+.chip.HYPE-HOT{color:#0a0f0a;background:var(--neon);border-color:var(--neon);box-shadow:0 0 12px rgba(204,255,0,.5)}
+.chip.HYPE-WARM{color:var(--amber);border-color:var(--amber)}
+.chip.HYPE-MILD{color:var(--neon);border-color:var(--neon)}
+.chip.HYPE-COLD{color:var(--gray);border-color:var(--gray)}
+.chip.HYPE-CAPPED{color:var(--red);border-color:var(--red)}
+.prow .hypewhy{font-size:11px;color:var(--dim);margin-top:4px}
 .prow .why{font-size:12px;color:var(--dim);margin-top:8px}
 .prow .meta{font-size:11px;color:var(--dim);margin-top:6px;display:flex;gap:12px;flex-wrap:wrap}
 .prow .meta a{color:var(--neon);text-decoration:none}
@@ -106,7 +112,7 @@ read-only · no wallet connection · no signing · eligibility for offchain allo
 <p style="font-size:12px;color:var(--dim)">Live raffle + radar feeds load client-side when the source allows cross-origin reads. If blocked, the leg shows degraded — onchain scan results are unaffected.</p>
 <div id="feedrows" style="margin-top:10px;font-size:12px">Not loaded yet — run a scan first, or press below.<br><br><button class="scan" style="font-size:13px;padding:10px" onclick="loadFeeds()">LOAD FEEDS</button></div>
 <h3 style="margin-top:18px">MINTGO ODDS — floor vs mint (snapshot)</h3>
-<p style="font-size:12px;color:var(--dim)">Baked hourly by the read-only MintGo client: floor price ÷ mint price, with wash-trading, factory and sold-out drops excluded. Most drops carry no floor data — NO_FLOOR is the common case, not an error.</p>
+<p style="font-size:12px;color:var(--dim)">Baked hourly by the read-only MintGo client: floor price ÷ mint price, with wash-trading, factory and sold-out drops excluded. Most drops carry no floor data — NO_FLOOR is the common case, not an error. Each drop also carries a <b style="color:var(--txt)">HYPE</b> score (0–100, Hoodwarts-style) with its reasons spelled out under the card — demand signals only, never a mint recommendation. Drops under a standing desk verdict of FAIL / NEVER / DEAD are capped at 10 with the verdict named first.</p>
 <div id="mintgorows" style="margin-top:10px;font-size:12px">Not loaded yet.</div>
 </div>
 </div>
@@ -338,9 +344,17 @@ async function loadMintgo(){
   const isScored=d=>d.verdict==="WATCH"||d.verdict==="SKIP"||d.score!=null;
   const scored=drops.filter(isScored), nofloor=drops.filter(d=>!isScored(d));
   const chipFor=v=>v==="WATCH"?"ELIGIBLE":v==="SKIP"?"NOT_ELIGIBLE":"UNKNOWN";
-  h+=scored.map(d=>`<div class="prow"><div class="ph"><span class="pname">${clean(d.name)}</span><span class="chip ${chipFor(d.verdict)}">${clean(d.verdict||"SCORED")}</span></div><div class="why">${clean(d.chain)} · mint ${fe(d.mintPriceEth)} ETH · floor ${fe(d.floorEth)} ETH · odds ${d.ratio!=null?d.ratio.toFixed(2)+"x":"—"}${d.sales1h!=null?` · ${d.sales1h} sales/1h`:""}${d.volume1hEth!=null?` · vol ${fe(d.volume1hEth)} ETH`:""}${d.score!=null?` · score ${d.score}`:""}</div>${d.opensea?`<div class="meta"><a href="${d.opensea}" target="_blank" rel="noopener">OpenSea ↗</a></div>`:""}</div>`).join("");
+  const hypeParts=d=>{
+   if(!d.hype||typeof d.hype.score!=="number")return {badge:"",why:""};
+   const rs=(d.hype.reasons||[]).map(clean).join(" · ");
+   const badge=`<span class="chip HYPE-${clean(d.hype.band||"COLD")}" title="${rs.replace(/"/g,"&quot;")}">HYPE ${d.hype.score}</span>`;
+   const why=rs?`<div class="hypewhy">🔥 Hype ${d.hype.score}${d.hype.deskVerdict?` · desk: ${clean(d.hype.deskVerdict)}`:""} — ${rs}</div>`:"";
+   return {badge,why};
+  };
+  const ratioTxt=r=>r==="inf"?"∞":(r!=null&&isFinite(r)?Number(r).toFixed(2)+"x":"—");
+  h+=scored.map(d=>{const hp=hypeParts(d);return `<div class="prow"><div class="ph"><span class="pname">${clean(d.name)}</span><span><span class="chip ${chipFor(d.verdict)}">${clean(d.verdict||"SCORED")}</span> ${hp.badge}</span></div><div class="why">${clean(d.chain)} · mint ${fe(d.mintPriceEth)} ETH · floor ${fe(d.floorEth)} ETH · odds ${ratioTxt(d.ratio)}${d.sales1h!=null?` · ${d.sales1h} sales/1h`:""}${d.volume1hEth!=null?` · vol ${fe(d.volume1hEth)} ETH`:""}${d.score!=null?` · score ${d.score}`:""}</div>${hp.why}${d.opensea?`<div class="meta"><a href="${d.opensea}" target="_blank" rel="noopener">OpenSea ↗</a></div>`:""}</div>`;}).join("");
   const shownNF=nofloor.slice(0,5);
-  h+=shownNF.map(d=>`<div class="prow"><div class="ph"><span class="pname">${clean(d.name)}</span><span class="chip UNKNOWN">NO_FLOOR</span></div><div class="why">${clean(d.chain)} · mint ${fe(d.mintPriceEth)} ETH · no floor data yet${d.status?` · ${clean(d.status)}`:""}</div>${d.opensea?`<div class="meta"><a href="${d.opensea}" target="_blank" rel="noopener">OpenSea ↗</a></div>`:""}</div>`).join("");
+  h+=shownNF.map(d=>{const hp=hypeParts(d);return `<div class="prow"><div class="ph"><span class="pname">${clean(d.name)}</span><span><span class="chip UNKNOWN">NO_FLOOR</span> ${hp.badge}</span></div><div class="why">${clean(d.chain)} · mint ${fe(d.mintPriceEth)} ETH · no floor data yet${d.status?` · ${clean(d.status)}`:""}</div>${hp.why}${d.opensea?`<div class="meta"><a href="${d.opensea}" target="_blank" rel="noopener">OpenSea ↗</a></div>`:""}</div>`;}).join("");
   const totalNF=(bv.NO_FLOOR!=null)?bv.NO_FLOOR:nofloor.length;
   const restNF=totalNF-shownNF.length;
   if(restNF>0)h+=`<div style="font-size:11px;color:var(--dim);margin-top:4px">+ ${restNF} more drops with no floor data</div>`;
